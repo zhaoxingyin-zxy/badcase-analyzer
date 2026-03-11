@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "badcase-analyzer"
+version = "0.1.0"
+description = "Badcase analysis for document parsing models against OmniDocBench ground truth"
+requires-python = ">=3.10"
+dependencies = [
+    "anthropic>=0.25.0",
+    "Levenshtein>=0.25.0",
+    "scipy>=1.10",
+    "numpy>=1.24",
+    "beautifulsoup4>=4.11",
+    "lxml>=4.9",
+    "apted>=1.0.3",
+    "pylatexenc>=2.10",
+    "Jinja2>=3.1",
+    "PyYAML>=6.0",
+    "tqdm>=4.67",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+
+[project.scripts]
+badcase-analyzer = "badcase_analyzer.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["badcase_analyzer*"]

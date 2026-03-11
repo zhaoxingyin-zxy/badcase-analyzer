@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Badcase Analysis Report</title>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js" async></script>
+<style>
+  :root {
+    --critical: #c0392b; --major: #e67e22; --minor: #f1c40f;
+    --bg: #f8f9fa; --card: #ffffff; --border: #dee2e6;
+    --text: #212529; --muted: #6c757d;
+    --table-header: #343a40; --table-row: #f2f2f2;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.6; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 2rem 1rem; }
+  h1 { font-size: 2rem; margin-bottom: 0.25rem; }
+  h2 { font-size: 1.5rem; margin: 2rem 0 1rem; border-bottom: 2px solid var(--border); padding-bottom: 0.5rem; }
+  h3 { font-size: 1.15rem; margin: 1.2rem 0 0.5rem; }
+  .subtitle { color: var(--muted); margin-bottom: 2rem; }
+
+  /* Stats grid */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; text-align: center; }
+  .stat-card .number { font-size: 2.2rem; font-weight: 700; line-height: 1; }
+  .stat-card .label { font-size: 0.85rem; color: var(--muted); margin-top: 0.25rem; }
+
+  /* Severity badges */
+  .badge { display: inline-block; padding: 0.2em 0.6em; border-radius: 4px;
+           font-size: 0.78rem; font-weight: 600; color: #fff; }
+  .badge-critical { background: var(--critical); }
+  .badge-major    { background: var(--major); }
+  .badge-minor    { background: var(--minor); color: #333; }
+
+  /* LLM analysis box */
+  .llm-box { background: #eaf4fb; border-left: 4px solid #2980b9; border-radius: 4px;
+             padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+  .llm-box h4 { color: #2980b9; margin-bottom: 0.5rem; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .llm-box ul { padding-left: 1.2rem; }
+  .llm-box li { margin-bottom: 0.3rem; }
+  .suggestions-box { background: #eafaf1; border-left: 4px solid #27ae60; }
+  .suggestions-box h4 { color: #27ae60; }
+
+  /* Badcase cards */
+  .badcase-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+                  margin-bottom: 1.25rem; overflow: hidden; }
+  .badcase-header { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem;
+                    background: #f8f9fa; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .badcase-header .page-id { font-size: 0.82rem; color: var(--muted); font-family: monospace; }
+  .score-pill { font-size: 0.82rem; font-weight: 600; padding: 0.2em 0.5em;
+                background: #e9ecef; border-radius: 3px; }
+
+  /* Side-by-side comparison */
+  .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem; }
+  @media (max-width: 768px) { .comparison { grid-template-columns: 1fr; } }
+  .side-label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+                letter-spacing: 0.06em; color: var(--muted); margin-bottom: 0.4rem; }
+  .gt-side .side-label { color: #27ae60; }
+  .pred-side .side-label { color: #e74c3c; }
+  .table-render { overflow: auto; max-height: 300px; }
+  .table-render table { border-collapse: collapse; width: 100%; font-size: 0.82rem; }
+  .table-render td, .table-render th { border: 1px solid #adb5bd; padding: 0.3em 0.5em; }
+  .table-render tr:first-child td { background: #343a40; color: #fff; }
+  .formula-render { font-size: 1rem; padding: 0.5rem; background: #f8f8f8;
+                    border: 1px solid var(--border); border-radius: 4px; min-height: 2.5rem; }
+  .formula-render code { font-family: monospace; font-size: 0.82rem; word-break: break-all; }
+
+  /* Collapsible raw source */
+  details { margin-top: 0.5rem; }
+  summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); user-select: none; }
+  details pre { font-size: 0.75rem; background: #f1f3f4; padding: 0.75rem; border-radius: 4px;
+                overflow: auto; max-height: 200px; margin-top: 0.4rem; white-space: pre-wrap; word-break: break-all; }
+
+  /* LLM per-item annotation */
+  .item-annotation { font-style: italic; font-size: 0.85rem; color: #555;
+                     margin: 0.5rem 1rem 0.75rem; padding-left: 1rem;
+                     border-left: 3px solid #bdc3c7; }
+
+  /* Bar chart */
+  .bar-chart { display: flex; flex-direction: column; gap: 0.4rem; }
+  .bar-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; }
+  .bar-label { width: 80px; text-align: right; color: var(--muted); }
+  .bar-track { flex: 1; background: #e9ecef; border-radius: 3px; height: 16px; }
+  .bar-fill { height: 100%; border-radius: 3px; background: #3498db; }
+  .bar-value { width: 40px; color: var(--muted); }
+
+  /* Per-page breakdown */
+  .page-list { list-style: none; }
+  .page-list > li { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 0.5rem; }
+  .page-list summary { padding: 0.6rem 0.9rem; cursor: pointer;
+                       display: flex; align-items: center; gap: 0.5rem; }
+  .page-list .page-stats { font-size: 0.82rem; color: var(--muted); margin-left: auto; }
+  .page-list .page-detail { padding: 0.5rem 1rem 0.75rem; font-size: 0.85rem; }
+  .page-list table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  .page-list th { background: var(--table-header); color: #fff; padding: 0.3em 0.5em; text-align: left; }
+  .page-list td { padding: 0.3em 0.5em; border-bottom: 1px solid var(--border); }
+  .page-list tr:nth-child(even) td { background: var(--table-row); }
+
+  /* Method section */
+  .method-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  .method-table th, .method-table td { padding: 0.4em 0.75em; border: 1px solid var(--border); }
+  .method-table th { background: #e9ecef; }
+
+  /* Utility */
+  .missing-label { color: var(--muted); font-style: italic; font-size: 0.85rem; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  .no-badcases { color: var(--muted); padding: 1rem 0; }
+
+  /* Synthesis plan */
+  .synthesis-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-bottom: 1.5rem; }
+  .synthesis-table th { background: #2c3e50; color: #fff; padding: 0.45em 0.75em; text-align: left; }
+  .synthesis-table td { padding: 0.4em 0.75em; border-bottom: 1px solid var(--border); }
+  .synthesis-table tr:nth-child(even) td { background: #f8f9fa; }
+  .priority-high { color: #c0392b; font-weight: 700; }
+  .priority-med  { color: #e67e22; font-weight: 600; }
+  .priority-low  { color: #27ae60; }
+  .synthesis-box { background: #fdf8f0; border-left: 4px solid #e67e22; border-radius: 4px;
+                   padding: 1rem 1.25rem; margin-bottom: 1.25rem; }
+  .synthesis-box h4 { color: #e67e22; margin-bottom: 0.5rem; font-size: 0.95rem;
+                      text-transform: uppercase; letter-spacing: 0.05em; }
+  .synthesis-box ol { padding-left: 1.4rem; }
+  .synthesis-box li { margin-bottom: 0.4rem; }
+  .checklist-box { background: #f0f9ff; border: 1px solid #abd7f0; border-radius: 6px;
+                   padding: 1.1rem 1.5rem; margin-bottom: 1.5rem; }
+  .checklist-box h3 { color: #1a6a9a; margin-bottom: 0.75rem; }
+  .checklist-box ul { list-style: none; padding: 0; }
+  .checklist-box li { padding: 0.3rem 0; padding-left: 1.6rem; position: relative; font-size: 0.9rem; }
+  .checklist-box li::before { content: "☐"; position: absolute; left: 0; color: #1a6a9a; font-size: 1rem; }
+  .est-pill { display: inline-block; background: #e8f4fd; color: #1a6a9a; border-radius: 3px;
+              font-size: 0.76rem; padding: 0.1em 0.45em; margin-left: 0.4em; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- ============================================================ HEADER -->
+<h1>Badcase Analysis Report</h1>
+<p class="subtitle">
+  GT: <code>{{ config.gt_json_path }}</code> &nbsp;|&nbsp;
+  Pred: <code>{{ config.pred_md_dir }}</code>
+</p>
+
+<!-- ============================================================ SECTION 1: EXECUTIVE SUMMARY -->
+<h2>1. Executive Summary</h2>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="number">{{ report.total_pages }}</div>
+    <div class="label">Pages Analyzed</div>
+  </div>
+  <div class="stat-card">
+    <div class="number">{{ report.total_elements }}</div>
+    <div class="label">Total GT Elements</div>
+  </div>
+  <div class="stat-card">
+    <div class="number">{{ report.total_badcases }}</div>
+    <div class="label">Total Badcases</div>
+  </div>
+  <div class="stat-card">
+    <div class="number" style="color: var(--critical)">{{ severity_counts[Severity.CRITICAL] }}</div>
+    <div class="label">Critical</div>
+  </div>
+  <div class="stat-card">
+    <div class="number" style="color: var(--major)">{{ severity_counts[Severity.MAJOR] }}</div>
+    <div class="label">Major</div>
+  </div>
+  <div class="stat-card">
+    <div class="number" style="color: #aaa">{{ severity_counts[Severity.MINOR] }}</div>
+    <div class="label">Minor</div>
+  </div>
+</div>
+
+<h3>Badcases by Type</h3>
+<div class="bar-chart" style="max-width: 600px; margin-bottom: 1.5rem;">
+{% for btype, cases in report.badcases_by_type.items() if cases %}
+  {% set pct = (cases|length / report.total_badcases * 100)|round(1) if report.total_badcases > 0 else 0 %}
+  <div class="bar-row">
+    <span class="bar-label">{{ type_label.get(btype, btype.value)|truncate(12, True, '') }}</span>
+    <div class="bar-track"><div class="bar-fill" style="width: {{ pct }}%"></div></div>
+    <span class="bar-value">{{ cases|length }}</span>
+  </div>
+{% else %}
+  <p class="no-badcases">No badcases found.</p>
+{% endfor %}
+</div>
+
+{% if table_scores %}
+<h3>Table TEDS Score Distribution</h3>
+<div class="bar-chart" style="max-width: 500px; margin-bottom: 1.5rem;">
+  {% for bucket in table_score_buckets %}
+    <div class="bar-row">
+      <span class="bar-label">{{ bucket.label }}</span>
+      <div class="bar-track"><div class="bar-fill" style="background:#e74c3c; width: {{ (bucket.count / table_scores|length * 100)|round if table_scores|length > 0 else 0 }}%"></div></div>
+      <span class="bar-value">{{ bucket.count }}</span>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- ============================================================ SECTION 2: TABLE BADCASES -->
+<h2>2. Table Badcases</h2>
+
+{% set table_types = [BadcaseType.TABLE_STRUCTURE_ERROR, BadcaseType.TABLE_CONTENT_ERROR] %}
+{% set table_cases = [] %}
+{% for bt in table_types %}{% for bc in report.badcases_by_type.get(bt, []) %}{% if table_cases.append(bc) %}{% endif %}{% endfor %}{% endfor %}
+
+{% if table_cases %}
+
+{% set analysis = report.llm_category_analysis.get(BadcaseType.TABLE_STRUCTURE_ERROR) or report.llm_category_analysis.get(BadcaseType.TABLE_CONTENT_ERROR) %}
+{% if analysis and analysis.root_causes %}
+<div class="llm-box">
+  <h4>Root Causes (AI Analysis)</h4>
+  <ul>{% for c in analysis.root_causes %}<li>{{ c }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if analysis and analysis.suggestions %}
+<div class="llm-box suggestions-box">
+  <h4>Optimization Suggestions (AI Analysis)</h4>
+  <ul>{% for s in analysis.suggestions %}<li>{{ s }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% for bc in table_cases[:max_examples] %}
+<div class="badcase-card">
+  <div class="badcase-header">
+    <span class="badge badge-{{ bc.severity.value }}">{{ bc.severity.value.upper() }}</span>
+    <span class="score-pill">{{ bc.score_label }}</span>
+    <span class="badge" style="background:#6c757d">{{ type_label.get(bc.badcase_type, bc.badcase_type.value) }}</span>
+    <span class="page-id">{{ bc.pair.page_id }}</span>
+  </div>
+  <div class="comparison">
+    <div class="gt-side">
+      <div class="side-label">Ground Truth</div>
+      <div class="table-render">{{ bc.pair.gt.content | safe }}</div>
+      <details><summary>Raw source</summary><pre>{{ bc.pair.gt.content }}</pre></details>
+    </div>
+    <div class="pred-side">
+      <div class="side-label">Prediction</div>
+      {% if bc.pair.pred %}
+        <div class="table-render">{{ bc.pair.pred.content | safe }}</div>
+        <details><summary>Raw source</summary><pre>{{ bc.pair.pred.content }}</pre></details>
+      {% else %}
+        <span class="missing-label">(element not found in prediction)</span>
+      {% endif %}
+    </div>
+  </div>
+  {% if bc.llm_root_cause %}
+  <div class="item-annotation">{{ bc.llm_root_cause }}</div>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if table_cases|length > max_examples %}
+<p style="color:var(--muted); font-size:0.85rem">
+  Showing {{ max_examples }} of {{ table_cases|length }} table badcases.
+</p>
+{% endif %}
+
+{% else %}
+<p class="no-badcases">No table badcases found.</p>
+{% endif %}
+
+<!-- ============================================================ SECTION 3: FORMULA BADCASES -->
+<h2>3. Formula Badcases</h2>
+
+{% set formula_cases = report.badcases_by_type.get(BadcaseType.FORMULA_RECOGNITION_ERROR, []) %}
+
+{% if formula_cases %}
+
+{% set fanalysis = report.llm_category_analysis.get(BadcaseType.FORMULA_RECOGNITION_ERROR) %}
+{% if fanalysis and fanalysis.root_causes %}
+<div class="llm-box">
+  <h4>Root Causes (AI Analysis)</h4>
+  <ul>{% for c in fanalysis.root_causes %}<li>{{ c }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if fanalysis and fanalysis.suggestions %}
+<div class="llm-box suggestions-box">
+  <h4>Optimization Suggestions (AI Analysis)</h4>
+  <ul>{% for s in fanalysis.suggestions %}<li>{{ s }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% for bc in formula_cases[:max_examples] %}
+<div class="badcase-card">
+  <div class="badcase-header">
+    <span class="badge badge-{{ bc.severity.value }}">{{ bc.severity.value.upper() }}</span>
+    <span class="score-pill">{{ bc.score_label }}</span>
+    <span class="page-id">{{ bc.pair.page_id }}</span>
+  </div>
+  <div class="comparison">
+    <div class="gt-side">
+      <div class="side-label">Ground Truth LaTeX</div>
+      <div class="formula-render">\[{{ bc.pair.gt.content | replace('\\[','') | replace('\\]','') | replace('$$','') | trim }}\]</div>
+      <details><summary>Raw LaTeX</summary><pre>{{ bc.pair.gt.content }}</pre></details>
+    </div>
+    <div class="pred-side">
+      <div class="side-label">Prediction LaTeX</div>
+      {% if bc.pair.pred %}
+        <div class="formula-render">\[{{ bc.pair.pred.content | replace('\\[','') | replace('\\]','') | replace('$$','') | trim }}\]</div>
+        <details><summary>Raw LaTeX</summary><pre>{{ bc.pair.pred.content }}</pre></details>
+      {% else %}
+        <span class="missing-label">(element not found in prediction)</span>
+      {% endif %}
+    </div>
+  </div>
+  {% if bc.llm_root_cause %}
+  <div class="item-annotation">{{ bc.llm_root_cause }}</div>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if formula_cases|length > max_examples %}
+<p style="color:var(--muted); font-size:0.85rem">
+  Showing {{ max_examples }} of {{ formula_cases|length }} formula badcases.
+</p>
+{% endif %}
+
+{% else %}
+<p class="no-badcases">No formula badcases found.</p>
+{% endif %}
+
+<!-- ============================================================ SECTION 4: MISSING ELEMENTS -->
+<h2>4. Missing Elements</h2>
+
+{% set missing_tables = report.badcases_by_type.get(BadcaseType.TABLE_MISSING, []) %}
+{% set missing_formulas = report.badcases_by_type.get(BadcaseType.FORMULA_MISSING, []) %}
+
+{% if missing_tables %}
+<h3>Missing Tables ({{ missing_tables|length }})</h3>
+{% set manalysis = report.llm_category_analysis.get(BadcaseType.TABLE_MISSING) %}
+{% if manalysis and manalysis.root_causes %}
+<div class="llm-box" style="margin-bottom:1rem">
+  <h4>Root Causes</h4>
+  <ul>{% for c in manalysis.root_causes %}<li>{{ c }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% for bc in missing_tables[:max_examples] %}
+<div class="badcase-card">
+  <div class="badcase-header">
+    <span class="badge badge-critical">CRITICAL</span>
+    <span class="badge" style="background:#6c757d">Table Missing</span>
+    <span class="page-id">{{ bc.pair.page_id }}</span>
+  </div>
+  <div style="padding:1rem">
+    <div class="side-label gt-side" style="display:block; margin-bottom:0.4rem">Ground Truth Table (not found in prediction)</div>
+    <div class="table-render">{{ bc.pair.gt.content | safe }}</div>
+  </div>
+</div>
+{% endfor %}
+{% if missing_tables|length > max_examples %}
+<p style="color:var(--muted);font-size:0.85rem">Showing {{ max_examples }} of {{ missing_tables|length }}.</p>
+{% endif %}
+{% endif %}
+
+{% if missing_formulas %}
+<h3>Missing Formulas ({{ missing_formulas|length }})</h3>
+{% for bc in missing_formulas[:max_examples] %}
+<div class="badcase-card">
+  <div class="badcase-header">
+    <span class="badge badge-critical">CRITICAL</span>
+    <span class="badge" style="background:#6c757d">Formula Missing</span>
+    <span class="page-id">{{ bc.pair.page_id }}</span>
+  </div>
+  <div style="padding:1rem">
+    <div class="side-label gt-side" style="display:block; margin-bottom:0.4rem">Ground Truth Formula (not found in prediction)</div>
+    <div class="formula-render">\[{{ bc.pair.gt.content | replace('\\[','') | replace('\\]','') | replace('$$','') | trim }}\]</div>
+    <details><summary>Raw LaTeX</summary><pre>{{ bc.pair.gt.content }}</pre></details>
+  </div>
+</div>
+{% endfor %}
+{% if missing_formulas|length > max_examples %}
+<p style="color:var(--muted);font-size:0.85rem">Showing {{ max_examples }} of {{ missing_formulas|length }}.</p>
+{% endif %}
+{% endif %}
+
+{% if not missing_tables and not missing_formulas %}
+<p class="no-badcases">No missing elements detected.</p>
+{% endif %}
+
+<!-- ============================================================ SECTION 5: PER-PAGE BREAKDOWN -->
+<h2>5. Per-Page Breakdown</h2>
+<ul class="page-list">
+{% for pr in report.page_results | sort(attribute='badcase_count', reverse=True) %}
+{% if pr.badcase_count > 0 %}
+<li>
+  <details>
+    <summary>
+      <code>{{ pr.page_id }}</code>
+      <span class="page-stats">
+        {{ pr.gt_element_count }} GT elements &nbsp;|&nbsp;
+        <strong>{{ pr.badcase_count }} badcases</strong>
+        {% if pr.badcases %}
+          &nbsp;|&nbsp; worst: {{ "%.2f" | format(pr.worst_score) }}
+        {% endif %}
+      </span>
+    </summary>
+    <div class="page-detail">
+      <table>
+        <thead><tr><th>Type</th><th>Severity</th><th>Score</th></tr></thead>
+        <tbody>
+        {% for bc in pr.badcases %}
+        <tr>
+          <td>{{ type_label.get(bc.badcase_type, bc.badcase_type.value) }}</td>
+          <td><span class="badge badge-{{ bc.severity.value }}">{{ bc.severity.value }}</span></td>
+          <td>{{ bc.score_label }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</li>
+{% endif %}
+{% endfor %}
+</ul>
+
+<!-- ============================================================ SECTION 6: DATA SYNTHESIS PLAN -->
+<h2>6. Data Synthesis Plan</h2>
+
+{% if synthesis_stats %}
+
+{# ---- Quick Checklist ---- #}
+{% set all_tasks = [] %}
+{% for stat in synthesis_stats %}
+  {% if stat.llm and stat.llm.data_synthesis_plan %}
+    {% for task in stat.llm.data_synthesis_plan %}{% if all_tasks.append((stat.label, task, stat.est_samples)) %}{% endif %}{% endfor %}
+  {% endif %}
+{% endfor %}
+
+{% if all_tasks %}
+<div class="checklist-box">
+  <h3>Synthesis Checklist (copy &amp; use)</h3>
+  <ul>
+    {% for label, task, est in all_tasks %}
+    <li>
+      <strong>[{{ label }}]</strong> {{ task }}
+      <span class="est-pill">~{{ est }} samples total</span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{# ---- Priority Table ---- #}
+<h3>Priority Overview</h3>
+<table class="synthesis-table">
+  <thead>
+    <tr>
+      <th>Error Category</th>
+      <th>Total Badcases</th>
+      <th>Critical</th>
+      <th>Major</th>
+      <th>Minor</th>
+      <th>Priority Score</th>
+      <th>Est. Synthesis Samples</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for stat in synthesis_stats %}
+    {% if stat.priority >= 9 %}{% set pcls = "priority-high" %}
+    {% elif stat.priority >= 4 %}{% set pcls = "priority-med" %}
+    {% else %}{% set pcls = "priority-low" %}{% endif %}
+    <tr>
+      <td><strong>{{ stat.label }}</strong></td>
+      <td>{{ stat.total }}</td>
+      <td style="color:var(--critical)">{{ stat.critical }}</td>
+      <td style="color:var(--major)">{{ stat.major }}</td>
+      <td>{{ stat.minor }}</td>
+      <td class="{{ pcls }}">{{ stat.priority }}</td>
+      <td>≥ {{ stat.est_samples }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p style="font-size:0.82rem; color:var(--muted); margin-bottom:1.5rem">
+  Priority score = Critical×3 + Major×2 + Minor×1.
+  Estimated samples = Critical×10 + Major×5 + Minor×2 (rough lower bound).
+</p>
+
+{# ---- Per-category breakdown ---- #}
+{% for stat in synthesis_stats %}
+<h3>{{ stat.label }}</h3>
+
+{# -- Pattern frequency bar chart (always shown) -- #}
+{% if stat.pattern_freq %}
+<div style="margin-bottom:1.1rem">
+  <div style="font-size:0.82rem; font-weight:600; color:#555; margin-bottom:0.4rem; text-transform:uppercase; letter-spacing:0.04em">
+    Detected Error Sub-patterns
+  </div>
+  <table style="width:100%; border-collapse:collapse; font-size:0.85rem; max-width:700px">
+    {% for pf in stat.pattern_freq %}
+    <tr>
+      <td style="width:42%; padding:0.25em 0.5em 0.25em 0; color:#2c3e50; font-weight:{% if loop.index<=3 %}600{% else %}400{% endif %}">
+        {{ pf.label }}
+      </td>
+      <td style="width:38%; padding:0.25em 0.5em">
+        <div style="background:#e8ecef; border-radius:3px; height:14px; position:relative">
+          <div style="background:{% if pf.pct>=60 %}#c0392b{% elif pf.pct>=30 %}#e67e22{% else %}#3498db{% endif %};
+                      width:{{ pf.pct }}%; height:100%; border-radius:3px;"></div>
+        </div>
+      </td>
+      <td style="width:10%; padding:0.25em 0.3em; text-align:right; color:#555; font-variant-numeric:tabular-nums">
+        {{ pf.count }}/{{ stat.total }}
+      </td>
+      <td style="width:10%; padding:0.25em 0.3em; text-align:right; color:#888; font-size:0.78rem">
+        ({{ pf.pct }}%)
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+{# -- LLM synthesis tasks -- #}
+{% if stat.llm and stat.llm.data_synthesis_plan %}
+<div class="synthesis-box">
+  <h4>Synthesis Tasks (AI Generated, grounded in patterns above)</h4>
+  <ol>{% for task in stat.llm.data_synthesis_plan %}<li>{{ task }}</li>{% endfor %}</ol>
+</div>
+{% if stat.llm.root_causes %}
+<details style="margin-bottom:1rem">
+  <summary style="font-size:0.88rem; color:var(--muted); cursor:pointer">Root causes &amp; optimization suggestions</summary>
+  <div style="padding: 0.75rem 0">
+    <div class="llm-box" style="margin-bottom:0.75rem">
+      <h4>Root Causes</h4>
+      <ul>{% for c in stat.llm.root_causes %}<li>{{ c }}</li>{% endfor %}</ul>
+    </div>
+    {% if stat.llm.suggestions %}
+    <div class="llm-box suggestions-box">
+      <h4>Optimization Suggestions</h4>
+      <ul>{% for s in stat.llm.suggestions %}<li>{{ s }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+</details>
+{% endif %}
+{% else %}
+<p style="color:var(--muted); font-size:0.88rem; margin-bottom:0.75rem">
+  {{ stat.total }} badcase(s) ({{ stat.critical }} critical, {{ stat.major }} major, {{ stat.minor }} minor).
+  Suggested baseline: generate <strong>≥ {{ stat.est_samples }}</strong> samples
+  {% if stat.pattern_freq %}
+  — prioritise <strong>{{ stat.pattern_freq[0].label }}</strong> ({{ stat.pattern_freq[0].pct }}% of cases)
+  {% if stat.pattern_freq|length > 1 %}and <strong>{{ stat.pattern_freq[1].label }}</strong> ({{ stat.pattern_freq[1].pct }}%){% endif %}.
+  {% endif %}
+  Enable LLM for AI-generated synthesis tasks.
+</p>
+{% endif %}
+{% endfor %}
+
+{% else %}
+<p class="no-badcases">No badcases found — no synthesis required.</p>
+{% endif %}
+
+<!-- ============================================================ SECTION 7: METHODOLOGY -->
+<h2>7. Methodology</h2>
+<table class="method-table">
+  <thead><tr><th>Element Type</th><th>Metric</th><th>Badcase Threshold</th><th>Critical Threshold</th></tr></thead>
+  <tbody>
+    <tr><td>Table</td><td>TEDS (Tree Edit Distance Similarity, 0–1 higher=better)</td>
+        <td>TEDS &lt; {{ config.thresholds.table_teds }}</td>
+        <td>TEDS &lt; {{ config.severity.critical_teds }}</td></tr>
+    <tr><td>Formula</td><td>Normalized Levenshtein Distance (0–1 lower=better)</td>
+        <td>EditDist &gt; {{ config.thresholds.formula_edit_dist }}</td>
+        <td>EditDist &gt; {{ config.severity.critical_edit_dist }}</td></tr>
+    <tr><td>Text</td><td>Normalized Levenshtein Distance</td>
+        <td>EditDist &gt; {{ config.thresholds.text_edit_dist }}</td>
+        <td>EditDist &gt; {{ config.severity.critical_edit_dist }}</td></tr>
+  </tbody>
+</table>
+<p style="margin-top:0.75rem; font-size:0.88rem; color:var(--muted)">
+  Matching uses Hungarian algorithm on normalized edit distances (OmniDocBench methodology).
+  Text normalization: remove styling, convert inline formulas to Unicode.
+  Formula normalization: remove LaTeX styling macros, lowercase.
+  Table normalization: strip attributes, convert th→td.
+</p>
+
+</div><!-- .container -->
+</body>
+</html>

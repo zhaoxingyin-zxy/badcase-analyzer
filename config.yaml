@@ -1,0 +1,34 @@
+# badcase-analyzer default configuration
+# Override any key via --config or CLI flags
+
+# Required paths (set via CLI or override here)
+gt_json_path: ""
+pred_md_dir: ""
+output_html: "badcase_report.html"
+image_dir: ""   # optional: path to page images for embedding thumbnails
+
+# Scoring thresholds — pairs at or below these are flagged as badcases
+thresholds:
+  table_teds: 0.8         # TEDS < 0.8 → table badcase
+  formula_edit_dist: 0.3  # normalized edit dist > 0.3 → formula badcase
+  text_edit_dist: 0.5     # normalized edit dist > 0.5 → text badcase (secondary)
+
+# Severity cutoffs
+severity:
+  critical_teds: 0.5        # TEDS < 0.5 → CRITICAL
+  critical_edit_dist: 0.6   # edit dist > 0.6 → CRITICAL
+
+# LLM settings
+llm:
+  enabled: true
+  model: "claude-haiku-4-5-20251001"
+  max_tokens: 1024
+  temperature: 0.2
+  batch_size: 10                  # CRITICAL badcases per individual-annotation call
+  max_examples_per_category: 5   # examples sent to LLM per category analysis
+
+# Report settings
+report:
+  max_examples_per_section: 20   # cap displayed examples per section
+  include_text_badcases: false   # text is secondary; off by default
+  embed_page_images: true        # embed base64 thumbnails if image_dir is set
