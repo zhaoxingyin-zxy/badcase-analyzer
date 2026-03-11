@@ -103,6 +103,18 @@
   .method-table th, .method-table td { padding: 0.4em 0.75em; border: 1px solid var(--border); }
   .method-table th { background: #e9ecef; }
 
+  /* Carousel */
+  .carousel { position: relative; }
+  .carousel-item { display: none; }
+  .carousel-item.active { display: block; }
+  .carousel-nav { display: flex; align-items: center; gap: 0.75rem; margin: 0.75rem 0 1rem; }
+  .carousel-btn { background: var(--card); border: 1px solid var(--border); border-radius: 5px;
+                  padding: 0.3em 0.85em; cursor: pointer; font-size: 0.88rem; color: var(--text);
+                  transition: background 0.15s; }
+  .carousel-btn:hover:not(:disabled) { background: #e9ecef; }
+  .carousel-btn:disabled { opacity: 0.4; cursor: default; }
+  .carousel-counter { font-size: 0.85rem; color: var(--muted); min-width: 70px; text-align: center; }
+
   /* Utility */
   .missing-label { color: var(--muted); font-style: italic; font-size: 0.85rem; }
   hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
@@ -222,7 +234,14 @@
 </div>
 {% endif %}
 
-{% for bc in table_cases[:max_examples] %}
+<div class="carousel-nav">
+  <button class="carousel-btn" id="table-prev" onclick="carouselNav('table-carousel',-1)" disabled>&#8592; Prev</button>
+  <span class="carousel-counter" id="table-counter">1 / {{ table_cases|length }}</span>
+  <button class="carousel-btn" id="table-next" onclick="carouselNav('table-carousel',1)" {% if table_cases|length <= 1 %}disabled{% endif %}>Next &#8594;</button>
+</div>
+<div class="carousel" id="table-carousel">
+{% for bc in table_cases %}
+<div class="carousel-item{% if loop.first %} active{% endif %}">
 <div class="badcase-card">
   <div class="badcase-header">
     <span class="badge badge-{{ bc.severity.value }}">{{ bc.severity.value.upper() }}</span>
@@ -250,13 +269,9 @@
   <div class="item-annotation">{{ bc.llm_root_cause }}</div>
   {% endif %}
 </div>
+</div>
 {% endfor %}
-
-{% if table_cases|length > max_examples %}
-<p style="color:var(--muted); font-size:0.85rem">
-  Showing {{ max_examples }} of {{ table_cases|length }} table badcases.
-</p>
-{% endif %}
+</div>
 
 {% else %}
 <p class="no-badcases">No table badcases found.</p>
@@ -283,7 +298,14 @@
 </div>
 {% endif %}
 
-{% for bc in formula_cases[:max_examples] %}
+<div class="carousel-nav">
+  <button class="carousel-btn" id="formula-prev" onclick="carouselNav('formula-carousel',-1)" disabled>&#8592; Prev</button>
+  <span class="carousel-counter" id="formula-counter">1 / {{ formula_cases|length }}</span>
+  <button class="carousel-btn" id="formula-next" onclick="carouselNav('formula-carousel',1)" {% if formula_cases|length <= 1 %}disabled{% endif %}>Next &#8594;</button>
+</div>
+<div class="carousel" id="formula-carousel">
+{% for bc in formula_cases %}
+<div class="carousel-item{% if loop.first %} active{% endif %}">
 <div class="badcase-card">
   <div class="badcase-header">
     <span class="badge badge-{{ bc.severity.value }}">{{ bc.severity.value.upper() }}</span>
@@ -310,13 +332,9 @@
   <div class="item-annotation">{{ bc.llm_root_cause }}</div>
   {% endif %}
 </div>
+</div>
 {% endfor %}
-
-{% if formula_cases|length > max_examples %}
-<p style="color:var(--muted); font-size:0.85rem">
-  Showing {{ max_examples }} of {{ formula_cases|length }} formula badcases.
-</p>
-{% endif %}
+</div>
 
 {% else %}
 <p class="no-badcases">No formula badcases found.</p>
@@ -337,7 +355,14 @@
   <ul>{% for c in manalysis.root_causes %}<li>{{ c }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
-{% for bc in missing_tables[:max_examples] %}
+<div class="carousel-nav">
+  <button class="carousel-btn" id="mtable-prev" onclick="carouselNav('missing-table-carousel',-1)" disabled>&#8592; Prev</button>
+  <span class="carousel-counter" id="mtable-counter">1 / {{ missing_tables|length }}</span>
+  <button class="carousel-btn" id="mtable-next" onclick="carouselNav('missing-table-carousel',1)" {% if missing_tables|length <= 1 %}disabled{% endif %}>Next &#8594;</button>
+</div>
+<div class="carousel" id="missing-table-carousel">
+{% for bc in missing_tables %}
+<div class="carousel-item{% if loop.first %} active{% endif %}">
 <div class="badcase-card">
   <div class="badcase-header">
     <span class="badge badge-critical">CRITICAL</span>
@@ -349,15 +374,21 @@
     <div class="table-render">{{ bc.pair.gt.content | safe }}</div>
   </div>
 </div>
+</div>
 {% endfor %}
-{% if missing_tables|length > max_examples %}
-<p style="color:var(--muted);font-size:0.85rem">Showing {{ max_examples }} of {{ missing_tables|length }}.</p>
-{% endif %}
+</div>
 {% endif %}
 
 {% if missing_formulas %}
 <h3>Missing Formulas ({{ missing_formulas|length }})</h3>
-{% for bc in missing_formulas[:max_examples] %}
+<div class="carousel-nav">
+  <button class="carousel-btn" id="mformula-prev" onclick="carouselNav('missing-formula-carousel',-1)" disabled>&#8592; Prev</button>
+  <span class="carousel-counter" id="mformula-counter">1 / {{ missing_formulas|length }}</span>
+  <button class="carousel-btn" id="mformula-next" onclick="carouselNav('missing-formula-carousel',1)" {% if missing_formulas|length <= 1 %}disabled{% endif %}>Next &#8594;</button>
+</div>
+<div class="carousel" id="missing-formula-carousel">
+{% for bc in missing_formulas %}
+<div class="carousel-item{% if loop.first %} active{% endif %}">
 <div class="badcase-card">
   <div class="badcase-header">
     <span class="badge badge-critical">CRITICAL</span>
@@ -370,10 +401,9 @@
     <details><summary>Raw LaTeX</summary><pre>{{ bc.pair.gt.content }}</pre></details>
   </div>
 </div>
+</div>
 {% endfor %}
-{% if missing_formulas|length > max_examples %}
-<p style="color:var(--muted);font-size:0.85rem">Showing {{ max_examples }} of {{ missing_formulas|length }}.</p>
-{% endif %}
+</div>
 {% endif %}
 
 {% if not missing_tables and not missing_formulas %}
@@ -578,5 +608,49 @@
 </p>
 
 </div><!-- .container -->
+
+<script>
+// Carousel state: carouselId -> current index
+var _carouselIdx = {};
+
+function carouselNav(carouselId, dir) {
+  var container = document.getElementById(carouselId);
+  if (!container) return;
+  var items = container.querySelectorAll('.carousel-item');
+  var n = items.length;
+  if (n === 0) return;
+
+  if (_carouselIdx[carouselId] === undefined) _carouselIdx[carouselId] = 0;
+  var cur = _carouselIdx[carouselId];
+  var next = cur + dir;
+  if (next < 0 || next >= n) return;
+
+  items[cur].classList.remove('active');
+  items[next].classList.add('active');
+  _carouselIdx[carouselId] = next;
+
+  // Update counter and buttons
+  var prefix = {
+    'table-carousel': 'table',
+    'formula-carousel': 'formula',
+    'missing-table-carousel': 'mtable',
+    'missing-formula-carousel': 'mformula'
+  }[carouselId];
+  if (prefix) {
+    var counter = document.getElementById(prefix + '-counter');
+    var prevBtn = document.getElementById(prefix + '-prev');
+    var nextBtn = document.getElementById(prefix + '-next');
+    if (counter) counter.textContent = (next + 1) + ' / ' + n;
+    if (prevBtn) prevBtn.disabled = (next === 0);
+    if (nextBtn) nextBtn.disabled = (next === n - 1);
+  }
+
+  // Re-typeset MathJax for formula carousels
+  if ((carouselId === 'formula-carousel' || carouselId === 'missing-formula-carousel')
+      && window.MathJax && MathJax.typesetPromise) {
+    MathJax.typesetPromise([items[next]]);
+  }
+}
+</script>
 </body>
 </html>
